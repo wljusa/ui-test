@@ -42,6 +42,10 @@ pytest examples/tests --env=test
 
 本地想看浏览器时加 `HEADED=1`。已有登录态时把 Playwright `storage_state` 的路径赋给 `STORAGE_STATE`，上下文会自动带上。
 
+## 持续集成
+
+工作流在 [`ci/ui.yml`](ci/ui.yml)。复制到 `.github/workflows/ui.yml` 后，推送到 GitHub 会安装 Chromium 并执行单元测试和示例。当前账号的命令行令牌没有 `workflow` 权限时，GitHub 会拒绝直接提交 `.github/workflows` 下的文件。
+
 ## 换成自己的项目
 
 1. 复制 `config/settings.example.yaml` 为 `config/settings.yaml`（该文件已在 `.gitignore` 中）。
