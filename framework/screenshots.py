@@ -1,19 +1,19 @@
-"""失败和跳过时截视口图，挂到 Allure。截图失败只打日志，不掩盖原异常。"""
+"""失败和跳过时截视口图或设备屏，挂到 Allure。截图失败只打日志，不掩盖原异常。"""
 from __future__ import annotations
 
 import datetime
 import hashlib
 import os
 from pathlib import Path
-from typing import Optional
+from typing import Any, Optional
 from urllib.parse import urlparse
 
 import allure
 import pytest
-from playwright.sync_api import Page
 
 SKIP_SCREENSHOTS_STASH_KEY = pytest.StashKey()
 SKIP_SCREENSHOT_NAMES_STASH_KEY = pytest.StashKey()
+APPIUM_DRIVER_STASH_KEY = pytest.StashKey()
 
 SCREENSHOT_TIMEOUT_MS = 5000
 _registered_pages: list = []
@@ -24,7 +24,7 @@ def resolve_screenshot_dir(case_dir: Path) -> Path:
     return case_dir.resolve() / "screenshots" / env
 
 
-def register_screenshot_page(page: Page, *, label: str = "") -> None:
+def register_screenshot_page(page: Any, *, label: str = "") -> None:
     if page is None:
         return
     _registered_pages.append((page, (label or "").strip()))
@@ -34,16 +34,45 @@ def clear_registered_screenshot_pages() -> None:
     _registered_pages.clear()
 
 
+def _is_playwright_page(target) -> bool:
+    return (
+        target is not None
+        and callable(getattr(target, "screenshot", None))
+        and hasattr(target, "is_closed")
+    )
+
+
+def _is_appium_driver(target) -> bool:
+    return (
+        target is not None
+        and callable(getattr(target, "get_screenshot_as_png", None))
+        and not _is_playwright_page(target)
+    )
+
+
 def _page_is_open(page) -> bool:
     if page is None:
         return False
-    try:
-        return not page.is_closed()
-    except Exception:
-        return False
+    if _is_playwright_page(page):
+        try:
+            return not page.is_closed()
+        except Exception:
+            return False
+    if _is_appium_driver(page):
+        try:
+            return bool(getattr(page, "session_id", None))
+        except Exception:
+            return False
+    return False
 
 
 def _page_url(page) -> str:
+    if _is_appium_driver(page):
+        try:
+            package = getattr(page, "current_package", "") or ""
+        except Exception:
+            return ""
+        return package if isinstance(package, str) else ""
     try:
         url = getattr(page, "url", "") or ""
     except Exception:
@@ -60,6 +89,8 @@ def screenshot_label(page, *, explicit: str = "") -> str:
     raw = (explicit or "").strip()
     if raw:
         return _safe_label(raw)
+    if _is_appium_driver(page):
+        return _safe_label(_page_url(page) or "android")
     try:
         host = (urlparse(_page_url(page)).hostname or "").split(".")[0]
     except Exception:
@@ -76,6 +107,10 @@ def _funcarg_pages(funcargs) -> list:
         inner = getattr(value, "page", None)
         if _page_is_open(inner):
             pages.append(inner)
+            continue
+        inner_driver = getattr(value, "driver", None)
+        if _page_is_open(inner_driver):
+            pages.append(inner_driver)
     return pages
 
 
@@ -95,10 +130,22 @@ def _pages_for_screenshot(item, *, all_pages: bool = False) -> list:
     for page, _label in _registered_pages:
         add(page)
 
+    try:
+        add(item.stash.get(APPIUM_DRIVER_STASH_KEY, None))
+    except Exception:
+        pass
+
     funcargs = getattr(item, "funcargs", None) or {}
     preferred = funcargs.get("page")
+    if not _page_is_open(preferred):
+        preferred = funcargs.get("driver")
+    if not _page_is_open(preferred):
+        try:
+            preferred = item.stash.get(APPIUM_DRIVER_STASH_KEY, None)
+        except Exception:
+            preferred = None
     context = funcargs.get("browser_context")
-    if context is None and _page_is_open(preferred):
+    if context is None and _is_playwright_page(preferred) and _page_is_open(preferred):
         context = getattr(preferred, "context", None)
     context_pages = []
     if context is not None:
@@ -131,8 +178,11 @@ def _label_for_page(page) -> str:
     return screenshot_label(page)
 
 
-def _take_page_screenshot(page: Page, path: str) -> bool:
+def _take_page_screenshot(page: Any, path: str) -> bool:
     try:
+        if _is_appium_driver(page):
+            Path(path).write_bytes(page.get_screenshot_as_png())
+            return True
         page.screenshot(
             path=path,
             full_page=False,
@@ -220,7 +270,7 @@ def attach_skip_screenshots(item, report) -> None:
 
 
 def capture_and_attach_page_screenshot(
-    page: Page, dest_dir: Path, tag: str
+    page: Any, dest_dir: Path, tag: str
 ) -> Optional[str]:
     """给登录失败等调用方单独截一张图。"""
     try:

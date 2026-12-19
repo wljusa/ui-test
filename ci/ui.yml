@@ -19,3 +19,4 @@ jobs:
           python -m playwright install chromium --with-deps
       - name: Run tests
         run: pytest tests/unit examples/tests --env=test
+      # Android 示例需要本机设备与 Appium，GitHub 托管 runner 不启动模拟器。

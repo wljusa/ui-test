@@ -2,3 +2,4 @@ pytest
 allure-pytest
 playwright==1.58.0
 pyyaml
+Appium-Python-Client>=4.0.0

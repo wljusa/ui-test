@@ -8,3 +8,4 @@ report/
 storage_state*.json
 .env
 config/settings.yaml
+config/capabilities.yaml

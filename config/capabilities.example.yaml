@@ -1,0 +1,17 @@
+# 复制为 config/capabilities.yaml 后再改。设备序列号、Appium 地址用环境变量覆盖。
+default_profile: android_settings
+
+appium_server: "http://127.0.0.1:4723"
+# Appium 1.x 需要 /wd/hub 时改为 true；Appium 2+ 保持 false
+appium_use_legacy_hub: false
+
+profiles:
+  android_settings:
+    platformName: Android
+    automationName: UiAutomator2
+    deviceName: emulator-5554
+    appPackage: com.android.settings
+    appActivity: .Settings
+    noReset: true
+    newCommandTimeout: 120
+    autoGrantPermissions: true

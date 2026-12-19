@@ -1,4 +1,4 @@
-"""Pytest 入口：多环境、浏览器夹具、失败截图和耗时。"""
+"""Pytest 入口：多环境、浏览器与 Appium 夹具、失败截图和耗时。"""
 from __future__ import annotations
 
 import os
@@ -10,6 +10,8 @@ import allure
 import pytest
 from playwright.sync_api import Playwright, sync_playwright
 
+from framework.app_driver import create_driver
+from framework.appium_ready import appium_unavailable_reason
 from framework.browser import (
     apply_default_timeouts,
     ensure_playwright_browsers_path,
@@ -17,7 +19,13 @@ from framework.browser import (
     launch_chromium_with_retry,
 )
 from framework.click_guard import install_click_blocker_guard
-from framework.screenshots import attach_failure_screenshots, attach_skip_screenshots
+from framework.screenshots import (
+    APPIUM_DRIVER_STASH_KEY,
+    attach_failure_screenshots,
+    attach_skip_screenshots,
+    clear_registered_screenshot_pages,
+    register_screenshot_page,
+)
 from framework.timing import (
     add_call_seconds,
     add_file_phase,
@@ -95,6 +103,7 @@ def pytest_runtest_protocol(item, nextitem):
     finally:
         if rel:
             set_current_test_file(None)
+        clear_registered_screenshot_pages()
 
 
 def _report_duration(item, report) -> None:
@@ -164,3 +173,22 @@ def page(browser_context):
     yield opened
     if not opened.is_closed():
         opened.close()
+
+
+@pytest.fixture
+def driver(request):
+    """Appium 会话。没有设备或 Appium 未启动时跳过，不拉起浏览器。"""
+    reason = appium_unavailable_reason()
+    if reason:
+        pytest.skip(reason)
+    launched = create_driver()
+    register_screenshot_page(launched, label="android")
+    request.node.stash[APPIUM_DRIVER_STASH_KEY] = launched
+    try:
+        yield launched
+    finally:
+        request.node.stash[APPIUM_DRIVER_STASH_KEY] = None
+        try:
+            launched.quit()
+        except Exception as exc:
+            print(f"\n[WARN] 关闭 Appium 会话失败: {exc}")
