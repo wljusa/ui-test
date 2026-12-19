@@ -1,4 +1,4 @@
-Pytest + Playwright + Appium UI automation framework: page objects, multi-env config, failure screenshots, and loading-mask click recovery.
+pytest + Appium + Playwright UI 自动化框架：多环境、页面对象、失败截图与 loading 点击恢复。
 
 # ui-test
 
